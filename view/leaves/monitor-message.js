@@ -19,10 +19,13 @@ const update_monitor = async (id, text, replacement_text) => {
   await datadog.put_monitor(id, monitor)
 
   const verification_response = JSON.parse(await datadog.get_monitor(id))
-  if (!verification_response.message.includes(replacement_text)) {
-    throw new Error(
-      `Monitor ${id} should contain ${replacement_text} after update: ${verification_response.message}`
-    )
+  // Every string includes '', so verify the resulting message for deletions.
+  const verified =
+    replacement_text === ''
+      ? verification_response.message === monitor.message
+      : verification_response.message.includes(replacement_text)
+  if (!verified) {
+    throw new Error(`Monitor ${id} message did not match the requested update`)
   }
 }
 
@@ -57,18 +60,19 @@ const find_command = new BasicCommand({
 const replace_command = new BasicCommand({
   name: 'replace',
   options: '<text> <replacement_text> [-m --monitors]',
-  description: `Replace <text> with <replacement_text> in all monitor messages
+  description: `Replace <text> with <replacement_text> in all monitor messages.
+Pass "" as <replacement_text> to remove the matched text.
 
 Options:
   monitors: Search and replace only within this set of monitors, provided as a comma-separated list of IDs.
 `,
-  run: async (argv, help) => {
+  run: async argv => {
     const monitor_ids = argv.monitors || argv.m
     const text = argv._[0]
     const replacement_text = argv._[1]
 
-    if (!text || !replacement_text) {
-      help()
+    if (!text || replacement_text === undefined) {
+      replace_command.help()
       process.exit(1)
     }
 
